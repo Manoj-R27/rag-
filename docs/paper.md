@@ -157,11 +157,14 @@ p = |GT ∩ Retrieved| / |Retrieved| (a quadratic penalty on retrieved tokens ab
 from the gold answer).
 
 **LLM-judged** [@es2024ragas]. Faithfulness, Context Precision, Context Recall,
-Answer Relevance. The judge is a different model family from the generator
-(generator `openai/gpt-oss-20b`, judge `qwen/qwen3.8-27b`, both via OpenRouter) to
-reduce self-preference bias [@zheng2023judging]. A one-call health check runs before
-every evaluation so a mis-set judge fails loudly rather than silently returning no
-scores.
+Answer Relevance, and reference-based Answer Correctness. The judge is a different
+model family from the generator (generator `openai/gpt-oss-20b`, judge
+`qwen/qwen3.8-27b`, both via OpenRouter) to reduce self-preference bias
+[@zheng2023judging]. A one-call health check runs before every evaluation so a
+mis-set judge fails loudly rather than silently returning no scores. Answer
+Correctness is a judge proxy scored against a reference answer; it is not human-
+validated accuracy, and no human-labelled result is claimed. The blinded annotation
+and weighted-kappa workflow is documented in the README.
 
 ### 3.4 Statistical procedure
 

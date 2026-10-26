@@ -83,6 +83,51 @@ def _token_set(text: str, drop_stopwords: bool = True) -> set:
     return set(_tokens(text, drop_stopwords=drop_stopwords))
 
 
+ANSWER_CORRECTNESS_LABELS = ("incorrect", "partially_correct", "correct")
+
+
+def correctness_label(score: float) -> str:
+    """Map a 0-1 correctness score to the ordinal labels used for human review."""
+    if not 0.0 <= score <= 1.0:
+        raise ValueError("correctness score must be between 0.0 and 1.0")
+    if score >= 0.75:
+        return "correct"
+    if score >= 0.25:
+        return "partially_correct"
+    return "incorrect"
+
+
+def weighted_cohen_kappa(
+    labels_a: List[str],
+    labels_b: List[str],
+) -> Optional[float]:
+    """Quadratically weighted Cohen's kappa for the ordered correctness labels."""
+    if len(labels_a) != len(labels_b):
+        raise ValueError("label lists must have equal length")
+    if not labels_a:
+        return None
+
+    label_to_index = {label: index for index, label in enumerate(ANSWER_CORRECTNESS_LABELS)}
+    try:
+        observed_labels = [
+            (label_to_index[a], label_to_index[b]) for a, b in zip(labels_a, labels_b)
+        ]
+    except KeyError as exc:
+        raise ValueError(f"unknown correctness label: {exc.args[0]}") from exc
+
+    count = len(observed_labels)
+    observed = np.zeros((3, 3), dtype=np.float64)
+    for a, b in observed_labels:
+        observed[a, b] += 1.0 / count
+    expected = np.outer(observed.sum(axis=1), observed.sum(axis=0))
+    weights = np.square(np.subtract.outer(np.arange(3), np.arange(3)) / 2.0)
+    expected_disagreement = float(np.sum(weights * expected))
+    if expected_disagreement == 0:
+        return None
+    observed_disagreement = float(np.sum(weights * observed))
+    return 1.0 - observed_disagreement / expected_disagreement
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # RETRIEVAL METRICS (fixed)
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -359,6 +404,19 @@ class RAGASEvaluator:
         "Question: {question}\nAnswer:\n{answer}"
     )
 
+    ANSWER_CORRECTNESS_PROMPT = (
+        "You are a strict factual-answer grader. Compare the ANSWER with the "
+        "REFERENCE ANSWER for the QUESTION. Judge factual correctness, not writing "
+        "style or relevance. Accept a concise paraphrase when it preserves the "
+        "reference facts. Do not give credit for unsupported extra claims.\n\n"
+        "Return only one number:\n"
+        "1.0 = fully correct and consistent with the reference\n"
+        "0.5 = partially correct, with a material omission or error\n"
+        "0.0 = incorrect, contradictory, or does not answer the question\n\n"
+        "Question: {question}\nReference answer: {ground_truth}\n"
+        "Answer: {answer}"
+    )
+
     def __init__(
         self,
         provider: Optional[str] = None,
@@ -523,6 +581,15 @@ class RAGASEvaluator:
             "answer_relevance": self._score(
                 self.ANSWER_RELEVANCE_PROMPT.format(question=question, answer=answer)
             ),
+            "answer_correctness": (
+                self._score(
+                    self.ANSWER_CORRECTNESS_PROMPT.format(
+                        question=question, ground_truth=ground_truth, answer=answer
+                    )
+                )
+                if ground_truth.strip()
+                else None
+            ),
         }
 
 
@@ -591,6 +658,9 @@ class EvaluationPipeline:
 
         result: Dict[str, Any] = {
             "architecture": architecture,
+            "sample_id": hashlib.sha256(
+                f"{question}\0{ground_truth}\0{answer}".encode("utf-8")
+            ).hexdigest()[:20],
             "question": question,
             "ground_truth": ground_truth,
             "answer": answer,
@@ -763,7 +833,7 @@ class EvaluationPipeline:
             "answer_recall", "iou", "precision_omega", "noise_ratio",
             # LLM-judged metrics.
             "faithfulness", "context_precision", "context_recall",
-            "answer_relevance", "latency_ms",
+            "answer_relevance", "answer_correctness", "latency_ms",
         ]
         rows = []
         for arch_name, df in results.items():

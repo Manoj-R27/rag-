@@ -503,7 +503,8 @@ def page_eval():
     )
     samples = st.slider("Number of synthetic queries", 5, 100, 15)
     use_ragas = st.toggle(
-        "Use RAGAS LLM-judged metrics (requires a Groq, Mistral, or OpenRouter key)",
+        "Use LLM-judged metrics, including reference-based answer correctness "
+        "(requires a provider key; adds one judge call per answer)",
         value=_llm_available(OPENROUTER_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY),
         disabled=not _llm_available(OPENROUTER_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY),
     )

@@ -13,14 +13,15 @@ A self-contained framework that:
 
 - Implements and benchmarks a **suite of 12 RAG architectures** — Naive, CRAG, RAG-Fusion, Hybrid Multi-Query, Adaptive, Parent-Child, **Rerank** (cross-encoder two-stage), and the project's own **GRACE-Ω** engine (with and without reranking) plus three single-variable GRACE-Ω ablations. `full` mode registers all 12; `eval` mode registers the 9 that don't need the knowledge graph (see [RAG architectures](#rag-architectures)).
 - Builds a Q&A evaluation set from **MS MARCO v2.1** (with a SQuAD 2.0 fallback for smoke tests).
-- Scores each architecture on three metric families:
+- Scores each architecture across retrieval, answer, and judge-quality metrics:
   - **Rank-aware IR metrics graded against MS MARCO's human relevance labels** —
     nDCG@10, MRR@10, Recall@k, Hit Rate, Precision@k. These need **no LLM**, so they
     scale to thousands of queries at zero API cost.
   - **Token-overlap metrics** — Answer-Recall, Token-IoU, Noise Ratio, PΩ.
-  - **LLM-judged RAGAS-style metrics** — Faithfulness, Context Precision, Context
-    Recall, Answer Relevance, using a **judge LLM decoupled from the generator** to
-    reduce self-preference bias, guarded by a one-call health check.
+  - **LLM-judged metrics** — Faithfulness, Context Precision, Context Recall, Answer
+    Relevance, and reference-based Answer Correctness, using a **judge LLM decoupled
+    from the generator** to reduce self-preference bias, guarded by a one-call health
+    check.
 - Reports per-architecture means with **95% bootstrap confidence intervals**, plus
   **question-paired significance tests with Benjamini-Hochberg correction** for
   multiple comparisons.
@@ -348,6 +349,10 @@ otherwise draws real MS MARCO query/answer pairs. See
 | Rank-aware IR | nDCG@10, MRR@10, Recall@k, Precision@k, Hit Rate | No | MS MARCO human `is_selected` labels (qrels) |
 | Token overlap | Answer-Recall, Token-IoU, Noise Ratio, PΩ, noise fingerprint | No | Gold answer string |
 | LLM-judged | Faithfulness, Context Precision, Context Recall, Answer Relevance | Yes | Judge LLM (decoupled from generator) |
+| Reference-based answer score | Answer Correctness (0-1 judge score) | Yes | Gold answer string; proxy until validated against human labels |
+
+Answer Correctness adds one judge request per generated answer; it is not included
+in the quality-gate thresholds and does not run in retrieval-only mode.
 
 Rank-aware metrics appear only when qrels are available for the evaluated questions.
 Statistical comparisons (`outputs/significance_tests.csv`) are question-paired, run
@@ -355,6 +360,54 @@ both a paired t-test and Wilcoxon signed-rank test, report Cohen's d_z, and appl
 Benjamini-Hochberg correction across each metric's comparison family. Architectures
 that return identical context to the baseline are flagged rather than reported as
 undefined test statistics.
+
+### Human-reviewed answer correctness
+
+The `answer_correctness` score is a judge-based proxy, not measured accuracy.
+Validate it on a representative, frozen answer-generation run with blinded human
+review before using it to claim correctness. Do not use a retrieval-only run or raw
+results with empty answers. Create an annotation sheet from successful generated
+answers:
+
+```powershell
+python scripts\score_answer_accuracy.py template `
+  --input outputs\raw_eval_results.csv `
+  --output outputs\answer_accuracy_annotations.csv
+```
+
+Give each reviewer a separate copy of the template and have them independently fill
+`human_label_rater_1` or `human_label_rater_2`. Merge their labels by `sample_id`
+only after both reviews are complete, then reconcile disagreements in
+`adjudicated_label`. Use only `correct`, `partially_correct`, or `incorrect`; leave
+unresolved or ungradable cases blank so they are visible as reduced annotation
+coverage rather than guessed. Hide the architecture column from reviewers; the
+template contains no architecture field, though answer style can still reveal a
+system. Reviewers should judge the answer against both the question and reference,
+allowing supported paraphrases and marking unsupported extra claims as errors. Do
+not invent labels for missing or failed answers. Freeze the dataset and rubric
+before annotation.
+
+Then create an architecture-level report:
+
+```powershell
+python scripts\score_answer_accuracy.py report `
+  --input outputs\raw_eval_results.csv `
+  --labels outputs\answer_accuracy_annotations.csv `
+  --output outputs\answer_accuracy_summary.csv `
+  --comparisons-output outputs\answer_accuracy_comparisons.csv
+```
+
+The report includes strict accuracy (only fully correct answers count), partial and
+incorrect counts, annotation coverage, question-clustered 95% bootstrap intervals,
+quadratically weighted Cohen's kappa between reviewers, and weighted kappa between
+the judge and adjudicated human labels. Kappa is undefined when the ratings have no
+expected disagreement; it is reported as blank in that case. The judge's three
+labels use fixed score cutoffs (<0.25 incorrect, 0.25-<0.75 partial, ≥0.75 correct).
+The optional paired-comparison CSV compares each system against `Naive RAG` on the
+same annotated questions, using paired tests and Benjamini-Hochberg correction;
+select another `--baseline-architecture` when needed. Keep human accuracy and judge
+scores separate in conclusions. No human labels or human-validated accuracy results
+are checked into this repository.
 
 ---
 
@@ -612,8 +665,9 @@ prototype — not a system that has survived production.
 - `GRACE-Ω` costs ~130 s to construct and ~8.5 s per query; it is not viable for
   latency-sensitive serving, and §5 of `docs/paper.md` shows a plain cross-encoder
   cascade outperforming it on retrieval.
-- LLM-judged metrics have not been validated against human labels (Cohen's kappa on a
-  labelled subset is the outstanding check).
+- LLM-judged metrics, including reference-based answer correctness, have not been
+  validated against human labels. The annotation and weighted-kappa workflow is
+  available, but human-reviewed accuracy results remain outstanding.
 
 ---
 

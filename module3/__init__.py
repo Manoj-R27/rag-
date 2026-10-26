@@ -2,20 +2,24 @@
 from .evaluation import (
     EvaluationPipeline,
     RAGASEvaluator,
+    correctness_label,
     compute_iou,
     compute_precision_omega,
     compute_noise_ratio,
     compute_precision_at_k,
     compute_hit_rate,
     compute_mrr,
+    weighted_cohen_kappa,
 )
 __all__ = [
     "EvaluationPipeline",
     "RAGASEvaluator",
+    "correctness_label",
     "compute_iou",
     "compute_precision_omega",
     "compute_noise_ratio",
     "compute_precision_at_k",
     "compute_hit_rate",
     "compute_mrr",
+    "weighted_cohen_kappa",
 ]

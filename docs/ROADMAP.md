@@ -31,13 +31,16 @@ OpenRouter credits — which is why this was not auto-run.
   PΩ gate / KG verification / HyDE actually help?) be answered with data.
 
 ### 3. Validate the judge against human labels · Impact H · Effort M
-Every LLM-judged number currently rests on an unvalidated judge.
-- **Do:** hand-label ~50 (question, answer, context) triples for faithfulness, then
-  compute Cohen's kappa vs the LLM judge (κ helper already cited in references.bib).
-  Report κ, not raw agreement (raw agreement overstates a judge because it ignores
-  chance).
-- **Why:** converts "the judge said 0.8" into "the judge agrees with humans at κ=…",
-  which is the difference between a defensible and an indefensible generation metric.
+Every LLM-judged number, including reference-based answer correctness, still needs
+human validation.
+- **Do:** freeze a representative run, create a blinded annotation sheet with
+  `python scripts/score_answer_accuracy.py template --input outputs/raw_eval_results.csv
+  --output outputs/answer_accuracy_annotations.csv`, collect independent reviewer
+  labels and adjudicate disagreements, then run the `report` command documented in
+  the README.
+- **Why:** reports actual strict answer accuracy separately from the judge proxy and
+  estimates chance-corrected judge-human agreement. The tool is implemented; the
+  human labels, kappa result, and human-validated accuracy claim remain outstanding.
 
 ---
 

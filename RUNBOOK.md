@@ -284,8 +284,9 @@ Gotchas verified against the code:
   `run_quality_gate`) constructs the LLM judge when `OPENROUTER_API_KEY`,
   `GROQ_API_KEY` **or** `MISTRAL_API_KEY` is set, and `RAGASEvaluator` defaults to
   `JUDGE_PROVIDER=groq` — so a Groq-only setup works. With **no** key at all,
-  `cicd` produces no faithfulness / context precision / answer relevance columns,
-  so those thresholds evaluate as 0.0 and the gate fails.
+  `cicd` produces no faithfulness / context precision / answer relevance or answer
+  correctness columns, so the configured gate thresholds evaluate as 0.0 and the
+  gate fails.
 - **Before any judged run, probe the judge once.** `RAGASEvaluator.health_check()`
   issues one trivial prompt and raises loudly if the model id is retired or
   mis-configured — far better than 2,000 silently-failed calls:
@@ -413,13 +414,16 @@ python main.py --mode full 2>&1 | tee outputs/full_run.log
    If the judge is mis-set/retired you'll instead see a
    `JUDGE HEALTH CHECK FAILED` banner (see §10).
 
-2. **RAGAS metrics are recorded** — faithfulness, context precision, context
-   recall, answer relevance:
+2. **Judge metrics are recorded** — faithfulness, context precision, context
+   recall, answer relevance, and reference-based answer correctness:
 
    ```bash
-   head -1 outputs/eval_results.csv        # columns include the four metrics below
-   python -c "import pandas as pd; print([c for c in pd.read_csv('outputs/eval_results.csv').columns if c in {'faithfulness','context_precision','context_recall','answer_relevance'}])"
+   head -1 outputs/eval_results.csv        # includes the judge-score columns
+   python -c "import pandas as pd; print([c for c in pd.read_csv('outputs/eval_results.csv').columns if c in {'faithfulness','context_precision','context_recall','answer_relevance','answer_correctness'}])"
    ```
+
+   Answer correctness uses an additional judge request per generated answer and is
+   only a proxy until validated using the human-annotation workflow in `README.md`.
 
 3. **Expected architecture set is present.** `full` registers **12**
    architectures (`eval` registers **9**, or 4 in the legacy `--llm-free` mode,

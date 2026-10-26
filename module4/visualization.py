@@ -196,7 +196,7 @@ def plot_metrics_heatmap(summary_df: pd.DataFrame) -> str:
         c for c in [
             "ndcg_at_10", "mrr_at_10", "recall_at_k", "hit_rate",
             "faithfulness", "context_precision", "context_recall",
-            "answer_relevance", "iou", "precision_omega",
+            "answer_relevance", "answer_correctness", "iou", "precision_omega",
         ]
         if c in summary_df.columns and summary_df[c].notna().any()
     ]
@@ -290,10 +290,11 @@ def plot_latency_distribution(results_df: pd.DataFrame) -> str:
 # ─── 6. RAGAS Grouped Bar Chart ───────────────────────────────────────────────
 
 def plot_ragas_metrics(summary_df: pd.DataFrame) -> str:
-    """Dedicated grouped bar chart for all four RAGAS metrics."""
+    """Dedicated grouped bar chart for judge-scored answer and retrieval metrics."""
     ragas_cols = [
         c for c in [
-            "faithfulness", "context_precision", "context_recall", "answer_relevance"
+            "faithfulness", "context_precision", "context_recall", "answer_relevance",
+            "answer_correctness",
         ] if c in summary_df.columns
     ]
     if not ragas_cols:
@@ -453,7 +454,7 @@ def generate_summary_report(summary_df: pd.DataFrame, output_path: Optional[str]
 
     path = output_path or os.path.join(OUTPUTS_DIR, "evaluation_report.md")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(report)
     logger.info("Report saved to %s", path)
     return report

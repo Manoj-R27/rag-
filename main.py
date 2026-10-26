@@ -432,6 +432,7 @@ def _run_significance_tests(raw_csv_path: str) -> None:
         "ndcg_at_10", "mrr_at_10", "recall_at_k", "hit_rate",
         "precision_omega", "answer_recall", "iou",
         "faithfulness", "context_precision", "context_recall", "answer_relevance",
+        "answer_correctness",
     ]
     frames = []
     for metric in candidate_metrics:
